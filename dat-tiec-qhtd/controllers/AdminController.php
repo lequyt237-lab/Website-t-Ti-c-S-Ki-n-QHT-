@@ -5,24 +5,8 @@ class AdminController extends BaseModel
     public function __construct()
     {
         parent::__construct();
-        $this->initCombineTableDb();
+        $this->ensureBookingPaymentSchema();
         $this->checkAdminAuth();
-    }
-
-    // Tự động khởi tạo bảng ghép bàn datban_banphong nếu chưa tồn tại
-    private function initCombineTableDb()
-    {
-        try {
-            $this->pdo->exec("
-                CREATE TABLE IF NOT EXISTS `datban_banphong` (
-                  `id` INT AUTO_INCREMENT PRIMARY KEY,
-                  `datban_id` INT NOT NULL,
-                  `banphong_id` INT NOT NULL,
-                  INDEX `idx_datban` (`datban_id`),
-                  INDEX `idx_banphong` (`banphong_id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-            ");
-        } catch (Exception $e) {}
     }
 
     // Middleware kiểm tra quyền admin
@@ -1216,6 +1200,42 @@ class AdminController extends BaseModel
 
         $_SESSION['success'] = "Đã xóa \"" . htmlspecialchars($row['ten']) . "\" khỏi hệ thống.";
         header('Location: ' . BASE_URL . '?action=admin-ban-phong');
+        exit;
+    }
+
+    /* ═══════════════════════════════════════════
+     * QUẢN LÝ ĐÁNH GIÁ & BÌNH LUẬN
+     * ═══════════════════════════════════════════ */
+
+    public function reviews()
+    {
+        $this->checkAdminAuth();
+        $reviewModel = new ReviewModel();
+        $reviews     = $reviewModel->getAllForAdmin();
+        $stats       = $reviewModel->getStats();
+
+        $title      = 'Quản lý Đánh Giá & Bình Luận - QHT Banquet';
+        $activeMenu = 'danh-gia';
+        $adminView  = 'reviews';
+        require_once PATH_VIEW . 'admin/layout.php';
+    }
+
+    public function deleteReview()
+    {
+        $this->checkAdminAuth();
+        $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+
+        if ($id <= 0) {
+            $_SESSION['error'] = 'Mã đánh giá không hợp lệ.';
+            header('Location: ' . BASE_URL . '?action=admin-danh-gia');
+            exit;
+        }
+
+        $reviewModel = new ReviewModel();
+        $reviewModel->deleteReview($id, null);
+
+        $_SESSION['success'] = "Đã xóa đánh giá #$id thành công.";
+        header('Location: ' . BASE_URL . '?action=admin-danh-gia');
         exit;
     }
 }

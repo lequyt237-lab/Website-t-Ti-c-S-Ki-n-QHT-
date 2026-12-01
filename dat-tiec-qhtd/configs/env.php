@@ -5,7 +5,11 @@ $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || ((int)($_SERVER['SERVER_PORT'] ?? 80) === 443);
 $scheme = $isHttps ? 'https' : 'http';
 
-$isLocal = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1']);
+$isLocal = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1'])
+    || php_sapi_name() === 'cli'
+    || empty($_SERVER['HTTP_HOST'])
+    || str_contains($_SERVER['HTTP_HOST'] ?? '', 'localhost')
+    || str_contains($_SERVER['HTTP_HOST'] ?? '', '127.0.0.1');
 if ($isLocal) {
     $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
     $baseFolder = rtrim($scriptDir, '/') . '/';
@@ -52,3 +56,7 @@ define('VNP_TMN_CODE',    '6UZL2ZB7');
 define('VNP_HASH_SECRET', 'DVWGSXEWCYTEGNHFQBLBSGLWRAVBSNDH');
 define('VNP_URL',         'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
 define('VNP_RETURN_URL',  BASE_URL . '?action=vnpay-callback');
+
+// Cấu hình Trợ lý AI (Google Gemini API - Tùy chọn: điền API Key để dùng Gemini, để trống sẽ dùng AI nội bộ theo CSDL)
+define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: '');
+define('GEMINI_MODEL',   'gemini-2.5-flash');
