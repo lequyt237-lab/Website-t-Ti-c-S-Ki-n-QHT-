@@ -56,3 +56,7 @@ define('VNP_TMN_CODE',    '6UZL2ZB7');
 define('VNP_HASH_SECRET', 'DVWGSXEWCYTEGNHFQBLBSGLWRAVBSNDH');
 define('VNP_URL',         'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
 define('VNP_RETURN_URL',  BASE_URL . '?action=vnpay-callback');
+
+// Cấu hình Trợ lý AI (Google Gemini API - Tùy chọn: điền API Key để dùng Gemini, để trống sẽ dùng AI nội bộ theo CSDL)
+define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: '');
+define('GEMINI_MODEL',   'gemini-2.5-flash');
