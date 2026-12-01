@@ -452,10 +452,20 @@ class BookingModel extends BaseModel
             // 6. Tính tổng tiền mới
             $newTotal = $totalDishesPrice + $totalSetPrice + $phuPhi;
 
-            // 7. Cập nhật ghi chú nếu có
+            // 7. Cập nhật ghi chú & đồng bộ lại trạng thái thanh toán nếu tổng tiền thay đổi
             $finalNote = $booking['ghi_chu'] ?? '';
             if ($extraNote !== null) {
                 $finalNote = trim($extraNote);
+            }
+
+            $soTienDaTra = (float)($booking['so_tien_da_tra'] ?? 0);
+            $newPayStatus = $booking['trang_thai_thanh_toan'] ?? 'chua_thanh_toan';
+            if ($newTotal > 0 && $soTienDaTra >= $newTotal) {
+                $newPayStatus = 'da_thanh_toan';
+            } elseif ($soTienDaTra > 0 && $newTotal > $soTienDaTra) {
+                $newPayStatus = 'da_dat_coc';
+            } elseif ($soTienDaTra <= 0) {
+                $newPayStatus = 'chua_thanh_toan';
             }
 
             // 8. Cập nhật dat_ban
@@ -464,16 +474,18 @@ class BookingModel extends BaseModel
                 SET set_id = :set_id,
                     gia_set_luc_dat = :gia_set_luc_dat,
                     tong_tien = :tong_tien,
+                    trang_thai_thanh_toan = :trang_thai_thanh_toan,
                     ghi_chu = :ghi_chu
                 WHERE id = :id
             ";
             $upStmt = $this->pdo->prepare($updateSql);
             $upStmt->execute([
-                ':set_id'          => $setId,
-                ':gia_set_luc_dat' => $setPriceLucDat,
-                ':tong_tien'       => $newTotal,
-                ':ghi_chu'         => $finalNote,
-                ':id'              => $bookingId,
+                ':set_id'                => $setId,
+                ':gia_set_luc_dat'       => $setPriceLucDat,
+                ':tong_tien'             => $newTotal,
+                ':trang_thai_thanh_toan' => $newPayStatus,
+                ':ghi_chu'               => $finalNote,
+                ':id'                    => $bookingId,
             ]);
 
             $this->pdo->commit();
