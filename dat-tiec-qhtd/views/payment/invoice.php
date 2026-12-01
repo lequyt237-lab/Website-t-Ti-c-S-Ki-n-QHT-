@@ -161,8 +161,15 @@
                     </tr>
                 <?php endif; ?>
 
-                <!-- Món ăn gọi lẻ -->
+                <!-- Món ăn gọi lẻ / gọi thêm -->
                 <?php if (!empty($dishes)): ?>
+                    <?php if (!empty($booking['ten_set'])): ?>
+                        <tr class="table-light">
+                            <td colspan="6" class="fw-bold text-secondary small text-uppercase" style="letter-spacing: 0.5px;">
+                                Món ăn gọi thêm ngoài Set
+                            </td>
+                        </tr>
+                    <?php endif; ?>
                     <?php foreach ($dishes as $d): ?>
                         <tr>
                             <td class="text-center"><?= $stt++ ?></td>

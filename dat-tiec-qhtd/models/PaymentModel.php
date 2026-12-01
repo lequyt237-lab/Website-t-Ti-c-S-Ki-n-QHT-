@@ -143,34 +143,6 @@ class PaymentModel extends BaseModel
             ':id'                    => $bookingId,
         ]);
 
-        // ══════════════════════════════════════════════════════
-        // Nếu đã thanh toán đủ 100% → chuyển đơn sang 'hoan_thanh'
-        // và giải phóng toàn bộ bàn (xóa datban_banphong + reset banphong_id = NULL)
-        // ══════════════════════════════════════════════════════
-        if ($trangThaiThanhToan === 'da_thanh_toan'
-            && !in_array($booking['trang_thai'], ['hoan_thanh', 'da_huy', 'tu_choi'])
-        ) {
-            try {
-                // 1. Chuyển trạng thái đơn sang hoàn thành
-                $this->pdo->prepare("
-                    UPDATE dat_ban SET trang_thai = 'hoan_thanh' WHERE id = :id
-                ")->execute([':id' => $bookingId]);
-
-                // 2. Xóa liên kết bàn ghép (datban_banphong)
-                $this->pdo->prepare("
-                    DELETE FROM datban_banphong WHERE datban_id = :datban_id
-                ")->execute([':datban_id' => $bookingId]);
-
-                // 3. Reset banphong_id về NULL để bàn hiển thị trống
-                $this->pdo->prepare("
-                    UPDATE dat_ban SET banphong_id = NULL WHERE id = :id
-                ")->execute([':id' => $bookingId]);
-
-            } catch (\Exception $e) {
-                error_log("recalculateBookingPayment - giải phóng bàn lỗi: " . $e->getMessage());
-            }
-        }
-
         return $res;
     }
 

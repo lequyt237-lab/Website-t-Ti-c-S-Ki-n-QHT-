@@ -228,6 +228,7 @@
                     $statusMap = [
                         'cho_duyet'   => ['badge' => 'badge-status-cho_duyet',   'text' => 'Chờ duyệt',     'icon' => 'bi-hourglass-split'],
                         'da_duyet'    => ['badge' => 'badge-status-da_duyet',    'text' => 'Đã duyệt',      'icon' => 'bi-check-circle-fill'],
+                        'hoan_thanh'  => ['badge' => 'bg-success text-white',    'text' => 'Hoàn thành',    'icon' => 'bi-check-all'],
                         'yeu_cau_huy' => ['badge' => 'badge-status-yeu_cau_huy', 'text' => 'Chờ duyệt hủy', 'icon' => 'bi-exclamation-octagon-fill'],
                         'tu_choi'     => ['badge' => 'badge-status-tu_choi',     'text' => 'Từ chối',       'icon' => 'bi-x-circle-fill'],
                         'da_huy'      => ['badge' => 'badge-status-da_huy',      'text' => 'Đã hủy',        'icon' => 'bi-slash-circle'],
@@ -385,7 +386,7 @@
                                                     <i class="bi bi-hourglass-split me-1"></i>Chờ xác nhận thanh toán
                                                 </a>
                                             <?php endif; ?>
-                                        <?php elseif (!in_array($b['trang_thai'], ['da_huy', 'tu_choi', 'hoan_thanh']) && (($b['trang_thai_thanh_toan'] ?? '') !== 'da_thanh_toan' || $conLai > 0)): ?>
+                                        <?php elseif (($b['trang_thai_thanh_toan'] ?? '') !== 'da_thanh_toan' || $conLai > 0): ?>
                                             <?php $isDepositNeed = ($b['trang_thai_thanh_toan'] ?? '') === 'chua_thanh_toan' && $daTra <= 0; ?>
                                             <a href="<?= BASE_URL ?>?action=thanh-toan&id=<?= $b['id'] ?>" class="btn btn-sm btn-success text-white px-3 fw-bold shadow-sm">
                                                 <i class="bi bi-qr-code me-1"></i><?= $isDepositNeed ? 'Đặt cọc VNPAY' : ($daTra > 0 ? 'Thanh toán thêm' : 'Thanh toán VNPAY') ?>

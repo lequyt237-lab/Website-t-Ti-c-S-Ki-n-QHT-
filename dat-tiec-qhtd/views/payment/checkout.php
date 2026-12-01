@@ -277,11 +277,12 @@
                     </div>
                 <?php else: ?>
 
+                    <?php $defaultPayAmount = ($daTra > 0 && $conLai > 0) ? $conLai : $suggestedDeposit; ?>
                     <form action="<?= BASE_URL ?>?action=xu-ly-thanh-toan" method="POST" id="checkoutForm">
                         <input type="hidden" name="booking_id" value="<?= $booking['id'] ?>">
                         <input type="hidden" name="phuong_thuc" value="vnpay">
                         <input type="hidden" name="loai_thanh_toan" id="loai_thanh_toan" value="<?= $daTra > 0 ? 'toan_bo' : 'dat_coc' ?>">
-                        <input type="hidden" name="so_tien" id="so_tien_input" value="<?= $suggestedDeposit ?>">
+                        <input type="hidden" name="so_tien" id="so_tien_input" value="<?= $defaultPayAmount ?>">
 
                         <?php if ($tongTien <= 0): ?>
                             <!-- Thông báo đơn chưa chọn món -->
@@ -354,7 +355,7 @@
                                 <label class="form-label small fw-semibold text-dark">Nhập số tiền bạn muốn chuyển (VNĐ):</label>
                                 <div class="input-group">
                                     <input type="number" id="customAmountInput" class="form-control fw-bold fs-5 text-danger" 
-                                           placeholder="Ví dụ: 300000" min="50000" step="10000" value="<?= $suggestedDeposit ?>">
+                                           placeholder="Ví dụ: 300000" min="1000" step="1" value="<?= $defaultPayAmount ?>" disabled>
                                     <span class="input-group-text bg-white fw-bold">VNĐ</span>
                                 </div>
                                 <div class="form-text small">Số tiền tối thiểu 50.000đ.</div>
@@ -396,7 +397,7 @@
                         <div class="d-grid mb-2">
                             <button type="submit" class="btn btn-primary-q py-3 fw-bold fs-5 shadow" id="btnSubmitPayment">
                                 <i class="bi bi-qr-code-scan me-2"></i>
-                                Tiếp Tục Đến Cổng VNPAY-QR (<span id="submitAmountText"><?= number_format($suggestedDeposit, 0, ',', '.') ?> đ</span>)
+                                Tiếp Tục Đến Cổng VNPAY-QR (<span id="submitAmountText"><?= number_format($defaultPayAmount, 0, ',', '.') ?> đ</span>)
                             </button>
                         </div>
 
@@ -428,14 +429,17 @@ function selectPaymentType(type, amount) {
     document.getElementById('loai_thanh_toan').value = type;
 
     const customBox = document.getElementById('customAmountBox');
+    const customInput = document.getElementById('customAmountInput');
 
     if (type === 'tuy_chon') {
         document.getElementById('pill_tuy_chon').classList.add('active');
         customBox.style.display = 'block';
-        const customVal = parseFloat(document.getElementById('customAmountInput').value) || 200000;
+        if (customInput) customInput.disabled = false;
+        const customVal = parseFloat(customInput?.value) || 200000;
         updateAmount(customVal);
     } else {
         customBox.style.display = 'none';
+        if (customInput) customInput.disabled = true;
         if (amount === 500000 && document.getElementById('pill_dat_coc_vip')) {
             document.getElementById('pill_dat_coc_vip').classList.add('active');
         } else if (type === 'dat_coc') {
