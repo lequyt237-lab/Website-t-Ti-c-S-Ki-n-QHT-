@@ -83,8 +83,14 @@
 <div class="invoice-box">
     
     <!-- DẤU MỘC -->
-    <?php if (($booking['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan'): ?>
+    <?php
+    $invDaTra  = (float)($booking['so_tien_da_tra'] ?? 0);
+    $invConLai = max(0, (float)($booking['tong_tien'] ?? 0) - $invDaTra);
+    ?>
+    <?php if (($booking['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan' && $invConLai <= 0): ?>
         <div class="stamp-box">ĐÃ THANH TOÁN ĐỦ</div>
+    <?php elseif ($invDaTra > 0 && $invConLai > 0): ?>
+        <div class="stamp-box" style="border-color:#0284c7; color:#0284c7; background:rgba(224,242,254,0.4);">CÒN THIẾU <?= number_format($invConLai, 0, ',', '.') ?>Đ</div>
     <?php elseif (($booking['trang_thai_thanh_toan'] ?? '') === 'da_dat_coc'): ?>
         <div class="stamp-box" style="border-color:#0284c7; color:#0284c7; background:rgba(224,242,254,0.4);">ĐÃ ĐẶT CỌC</div>
     <?php endif; ?>

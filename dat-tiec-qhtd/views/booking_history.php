@@ -245,9 +245,17 @@
                                         <span class="badge <?= $st['badge'] ?> px-2 py-1 fw-semibold">
                                             <i class="bi <?= $st['icon'] ?> me-1"></i><?= $st['text'] ?>
                                         </span>
-                                        <?php if (($b['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan'): ?>
+                                        <?php
+                                        $daTra  = (float)($b['so_tien_da_tra'] ?? 0);
+                                        $conLai = max(0, (float)$b['tong_tien'] - $daTra);
+                                        ?>
+                                        <?php if (($b['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan' && $conLai <= 0): ?>
                                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                                                 <i class="bi bi-check2-circle me-1"></i>Đã thanh toán đủ
+                                            </span>
+                                        <?php elseif ($daTra > 0 && $conLai > 0): ?>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1" title="Đã trả: <?= number_format($daTra, 0, ',', '.') ?> đ">
+                                                <i class="bi bi-credit-card me-1"></i>Đã trả <?= number_format($daTra, 0, ',', '.') ?>đ (Thiếu <?= number_format($conLai, 0, ',', '.') ?>đ)
                                             </span>
                                         <?php elseif (($b['trang_thai_thanh_toan'] ?? '') === 'da_dat_coc'): ?>
                                             <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1" title="Đã cọc: <?= number_format($b['so_tien_da_coc'] ?? 0, 0, ',', '.') ?> đ">
@@ -351,11 +359,12 @@
                                         </a>
                                     <?php endif; ?>
                                     <?php if (!in_array($b['trang_thai'], ['da_huy', 'tu_choi'])): ?>
-                                        <?php if (($b['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan'): ?>
+                                        <?php if ($daTra > 0 || ($b['trang_thai_thanh_toan'] ?? '') === 'da_thanh_toan'): ?>
                                             <a href="<?= BASE_URL ?>?action=hoa-don&booking_id=<?= $b['id'] ?>" target="_blank" class="btn btn-sm btn-outline-success px-2 fw-semibold" title="Xem hóa đơn">
                                                 <i class="bi bi-receipt me-1"></i>Hóa đơn
                                             </a>
-                                        <?php elseif (!empty($b['gd_cho_duyet_loai'])): ?>
+                                        <?php endif; ?>
+                                        <?php if (!empty($b['gd_cho_duyet_loai'])): ?>
                                             <?php if ($b['gd_cho_duyet_loai'] === 'dat_coc'): ?>
                                                 <a href="<?= BASE_URL ?>?action=thanh-toan-thanh-cong&code=<?= urlencode($b['gd_cho_duyet_ma']) ?>" class="btn btn-sm btn-warning text-dark px-3 fw-bold shadow-sm" title="Bấm để xem thông tin giao dịch">
                                                     <i class="bi bi-hourglass-split me-1"></i>Chờ xác nhận tiền cọc
@@ -365,10 +374,10 @@
                                                     <i class="bi bi-hourglass-split me-1"></i>Chờ xác nhận thanh toán
                                                 </a>
                                             <?php endif; ?>
-                                        <?php elseif (!in_array($b['trang_thai'], ['da_huy', 'tu_choi', 'hoan_thanh']) && ($b['trang_thai_thanh_toan'] ?? '') !== 'da_thanh_toan'): ?>
-                                            <?php $isDepositNeed = ($b['trang_thai_thanh_toan'] ?? '') === 'chua_thanh_toan'; ?>
+                                        <?php elseif (!in_array($b['trang_thai'], ['da_huy', 'tu_choi', 'hoan_thanh']) && (($b['trang_thai_thanh_toan'] ?? '') !== 'da_thanh_toan' || $conLai > 0)): ?>
+                                            <?php $isDepositNeed = ($b['trang_thai_thanh_toan'] ?? '') === 'chua_thanh_toan' && $daTra <= 0; ?>
                                             <a href="<?= BASE_URL ?>?action=thanh-toan&id=<?= $b['id'] ?>" class="btn btn-sm btn-success text-white px-3 fw-bold shadow-sm">
-                                                <i class="bi bi-qr-code me-1"></i><?= $isDepositNeed ? 'Đặt cọc VNPAY' : 'Thanh toán VNPAY' ?>
+                                                <i class="bi bi-qr-code me-1"></i><?= $isDepositNeed ? 'Đặt cọc VNPAY' : ($daTra > 0 ? 'Thanh toán thêm' : 'Thanh toán VNPAY') ?>
                                             </a>
                                         <?php endif; ?>
                                     <?php endif; ?>
