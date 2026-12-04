@@ -343,7 +343,7 @@
 
             <li class="menu-header">Hệ Thống</li>
             <li class="menu-item">
-                <a href="<?= BASE_URL ?>?action=admin" class="menu-link">
+                <a href="<?= BASE_URL ?>?action=admin-thong-ke" class="menu-link <?= (($activeMenu ?? '') === 'thong-ke' || $currentAction === 'admin-thong-ke') ? 'active' : '' ?>">
                     <i class="bi bi-bar-chart-line-fill"></i>
                     <span>Thống Kê Báo Cáo</span>
                 </a>
