@@ -344,12 +344,6 @@
             <li class="menu-header">Hệ Thống</li>
             <li class="menu-item">
                 <a href="<?= BASE_URL ?>?action=admin" class="menu-link">
-                    <i class="bi bi-people-fill"></i>
-                    <span>Quản Lý Người Dùng</span>
-                </a>
-            </li>
-            <li class="menu-item">
-                <a href="<?= BASE_URL ?>?action=admin" class="menu-link">
                     <i class="bi bi-bar-chart-line-fill"></i>
                     <span>Thống Kê Báo Cáo</span>
                 </a>
