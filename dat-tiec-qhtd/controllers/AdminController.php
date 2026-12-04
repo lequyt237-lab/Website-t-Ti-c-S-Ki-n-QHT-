@@ -81,6 +81,310 @@ class AdminController extends BaseModel
         require_once PATH_VIEW . 'admin/layout.php';
     }
 
+    /**
+     * 1b. Trang Thống Kê & Báo Cáo theo khoảng thời gian (mặc định 01/11/2026 - 17/12/2026)
+     */
+    public function statistics()
+    {
+        $defaultStart = '2026-11-01';
+        $defaultEnd   = '2026-12-17';
+
+        $startDate = $this->normalizeDateInput($_GET['start_date'] ?? null, $defaultStart);
+        $endDate   = $this->normalizeDateInput($_GET['end_date'] ?? null, $defaultEnd);
+
+        $dateSwapped = false;
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+            $dateSwapped = true;
+        }
+
+        $totalDays = (int)(new DateTime($startDate))->diff(new DateTime($endDate))->days + 1;
+
+        $summary       = $this->fetchPeriodBookingSummary($startDate, $endDate);
+        $paymentStats  = $this->fetchPeriodPaymentSummary($startDate, $endDate);
+        $statusCounts  = $this->fetchPeriodStatusBreakdown($startDate, $endDate);
+        $dailyChart    = $this->buildDailyChartSeries($startDate, $endDate);
+        $dishStats     = $this->fetchDishStatsInPeriod($startDate, $endDate);
+        $setStats      = $this->fetchSetStatsInPeriod($startDate, $endDate);
+        $tableStats    = $this->fetchTableStatsInPeriod($startDate, $endDate);
+        $occasionStats = $this->fetchOccasionStatsInPeriod($startDate, $endDate);
+        $periodBookings = $this->fetchBookingsInPeriod($startDate, $endDate);
+
+        $title      = 'Thống Kê Báo Cáo - QHT Banquet';
+        $activeMenu = 'thong-ke';
+        $adminView  = 'thong_ke';
+
+        require_once PATH_VIEW . 'admin/layout.php';
+    }
+
+    /** Chuẩn hóa chuỗi ngày Y-m-d từ query string, fallback về mặc định nếu không hợp lệ */
+    private function normalizeDateInput(?string $raw, string $fallback): string
+    {
+        $value = trim((string)$raw);
+        if ($value === '') {
+            return $fallback;
+        }
+        $dt = DateTime::createFromFormat('Y-m-d', $value);
+        return ($dt && $dt->format('Y-m-d') === $value) ? $value : $fallback;
+    }
+
+    /** Tổng hợp số liệu đơn đặt bàn trong khoảng [startDate, endDate] */
+    private function fetchPeriodBookingSummary(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT
+                COUNT(*) AS total_bookings,
+                SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 ELSE 0 END) AS valid_bookings,
+                SUM(CASE WHEN trang_thai IN ('da_duyet', 'hoan_thanh') THEN 1 ELSE 0 END) AS approved_bookings,
+                SUM(CASE WHEN trang_thai = 'cho_duyet' THEN 1 ELSE 0 END) AS pending_bookings,
+                SUM(CASE WHEN trang_thai = 'hoan_thanh' THEN 1 ELSE 0 END) AS completed_bookings,
+                SUM(CASE WHEN trang_thai IN ('da_huy', 'huy', 'tu_choi') THEN 1 ELSE 0 END) AS cancelled_bookings,
+                COALESCE(SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN so_nguoi ELSE 0 END), 0) AS total_guests,
+                COALESCE(SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN tong_tien ELSE 0 END), 0) AS expected_revenue,
+                COALESCE(SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN so_tien_da_tra ELSE 0 END), 0) AS booking_paid_total
+            FROM dat_ban
+            WHERE ngay_dat BETWEEN ? AND ?
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate]);
+        $row = $stmt->fetch() ?: [];
+
+        $valid = (int)($row['valid_bookings'] ?? 0);
+        $guests = (int)($row['total_guests'] ?? 0);
+
+        return [
+            'total_bookings'     => (int)($row['total_bookings'] ?? 0),
+            'valid_bookings'     => $valid,
+            'approved_bookings'  => (int)($row['approved_bookings'] ?? 0),
+            'pending_bookings'   => (int)($row['pending_bookings'] ?? 0),
+            'completed_bookings' => (int)($row['completed_bookings'] ?? 0),
+            'cancelled_bookings' => (int)($row['cancelled_bookings'] ?? 0),
+            'total_guests'       => $guests,
+            'avg_guests'         => $valid > 0 ? round($guests / $valid, 1) : 0,
+            'expected_revenue'   => (float)($row['expected_revenue'] ?? 0),
+            'booking_paid_total' => (float)($row['booking_paid_total'] ?? 0),
+        ];
+    }
+
+    /** Tổng hợp giao dịch thanh toán trong khoảng [startDate, endDate] */
+    private function fetchPeriodPaymentSummary(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT
+                COUNT(*) AS total_transactions,
+                COALESCE(SUM(CASE WHEN trang_thai = 'thanh_cong' THEN so_tien ELSE 0 END), 0) AS actual_revenue,
+                SUM(CASE WHEN trang_thai = 'thanh_cong' THEN 1 ELSE 0 END) AS success_count,
+                SUM(CASE WHEN trang_thai = 'cho_xac_nhan' THEN 1 ELSE 0 END) AS pending_confirm
+            FROM thanh_toan
+            WHERE DATE(ngay_thanh_toan) BETWEEN ? AND ?
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate]);
+        $row = $stmt->fetch() ?: [];
+
+        return [
+            'total_transactions' => (int)($row['total_transactions'] ?? 0),
+            'actual_revenue'     => (float)($row['actual_revenue'] ?? 0),
+            'success_count'      => (int)($row['success_count'] ?? 0),
+            'pending_confirm'    => (int)($row['pending_confirm'] ?? 0),
+        ];
+    }
+
+    /** Thống kê số lượng đơn theo từng trạng thái trong kỳ */
+    private function fetchPeriodStatusBreakdown(string $startDate, string $endDate): array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT trang_thai, COUNT(*) AS total
+            FROM dat_ban
+            WHERE ngay_dat BETWEEN ? AND ?
+            GROUP BY trang_thai
+        ");
+        $stmt->execute([$startDate, $endDate]);
+        $rows = $stmt->fetchAll();
+
+        $result = [];
+        foreach ($rows as $r) {
+            $key = $r['trang_thai'] !== '' ? $r['trang_thai'] : 'khac';
+            $result[$key] = ($result[$key] ?? 0) + (int)$r['total'];
+        }
+        return $result;
+    }
+
+    /** Tạo chuỗi dữ liệu theo ngày cho biểu đồ đơn hàng & doanh thu */
+    private function buildDailyChartSeries(string $startDate, string $endDate): array
+    {
+        $stmtOrders = $this->pdo->prepare("
+            SELECT ngay_dat AS d,
+                   COUNT(*) AS total_orders,
+                   SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 ELSE 0 END) AS valid_orders,
+                   COALESCE(SUM(CASE WHEN trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN tong_tien ELSE 0 END), 0) AS expected_rev
+            FROM dat_ban
+            WHERE ngay_dat BETWEEN ? AND ?
+            GROUP BY ngay_dat
+            ORDER BY ngay_dat ASC
+        ");
+        $stmtOrders->execute([$startDate, $endDate]);
+        $orderByDay = [];
+        foreach ($stmtOrders->fetchAll() as $row) {
+            $orderByDay[$row['d']] = $row;
+        }
+
+        $stmtPay = $this->pdo->prepare("
+            SELECT DATE(ngay_thanh_toan) AS d,
+                   COALESCE(SUM(so_tien), 0) AS paid_rev
+            FROM thanh_toan
+            WHERE trang_thai = 'thanh_cong'
+              AND DATE(ngay_thanh_toan) BETWEEN ? AND ?
+            GROUP BY DATE(ngay_thanh_toan)
+            ORDER BY d ASC
+        ");
+        $stmtPay->execute([$startDate, $endDate]);
+        $payByDay = [];
+        foreach ($stmtPay->fetchAll() as $row) {
+            $payByDay[$row['d']] = (float)$row['paid_rev'];
+        }
+
+        $startDt = new DateTime($startDate);
+        $endDt   = new DateTime($endDate);
+        $days    = (int)$startDt->diff($endDt)->days + 1;
+
+        $labels = [];
+        $orders = [];
+        $expectedRevs = [];
+        $paidRevs = [];
+
+        if ($days <= 93) {
+            $cursor = clone $startDt;
+            while ($cursor <= $endDt) {
+                $d = $cursor->format('Y-m-d');
+                $labels[]       = $cursor->format('d/m');
+                $orders[]       = (int)($orderByDay[$d]['valid_orders'] ?? 0);
+                $expectedRevs[] = (float)($orderByDay[$d]['expected_rev'] ?? 0);
+                $paidRevs[]     = (float)($payByDay[$d] ?? 0);
+                $cursor->modify('+1 day');
+            }
+        } else {
+            $allDates = array_unique(array_merge(array_keys($orderByDay), array_keys($payByDay)));
+            sort($allDates);
+            foreach ($allDates as $d) {
+                $labels[]       = date('d/m/Y', strtotime($d));
+                $orders[]       = (int)($orderByDay[$d]['valid_orders'] ?? 0);
+                $expectedRevs[] = (float)($orderByDay[$d]['expected_rev'] ?? 0);
+                $paidRevs[]     = (float)($payByDay[$d] ?? 0);
+            }
+        }
+
+        return [
+            'labels'        => $labels,
+            'orders'        => $orders,
+            'expected_revs' => $expectedRevs,
+            'paid_revs'     => $paidRevs,
+        ];
+    }
+
+    /** Thống kê từng món ăn: so sánh số đơn toàn thời gian và số đơn/số lượng trong kỳ lọc */
+    private function fetchDishStatsInPeriod(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT m.id, m.ten, m.nhom_mon, m.gia,
+                   COUNT(DISTINCT CASE WHEN db.id IS NOT NULL AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN db.id END) AS all_time_orders,
+                   COALESCE(SUM(CASE WHEN db.id IS NOT NULL AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN cm.so_luong ELSE 0 END), 0) AS all_time_qty,
+                   COUNT(DISTINCT CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN db.id END) AS period_orders,
+                   COALESCE(SUM(CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN cm.so_luong ELSE 0 END), 0) AS period_qty,
+                   COALESCE(SUM(CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN cm.so_luong * cm.don_gia ELSE 0 END), 0) AS period_revenue
+            FROM mon_an m
+            LEFT JOIN chitiet_mon cm ON m.id = cm.mon_id
+            LEFT JOIN dat_ban db ON cm.datban_id = db.id
+            GROUP BY m.id, m.ten, m.nhom_mon, m.gia
+            ORDER BY period_qty DESC, period_orders DESC, all_time_orders DESC, m.id ASC
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate, $startDate, $endDate, $startDate, $endDate]);
+        return $stmt->fetchAll();
+    }
+
+    /** Thống kê từng Set Tiệc: số đơn toàn thời gian và số đơn/doanh thu trong kỳ lọc */
+    private function fetchSetStatsInPeriod(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT st.id, st.ten, st.gia, st.so_nguoi_phu_hop,
+                   COUNT(CASE WHEN db.id IS NOT NULL AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 END) AS all_time_orders,
+                   COUNT(CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 END) AS period_orders,
+                   COALESCE(SUM(CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN COALESCE(db.gia_set_luc_dat, st.gia) ELSE 0 END), 0) AS period_revenue
+            FROM set_tiec st
+            LEFT JOIN dat_ban db ON st.id = db.set_id
+            GROUP BY st.id, st.ten, st.gia, st.so_nguoi_phu_hop
+            ORDER BY period_orders DESC, all_time_orders DESC, st.id ASC
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate, $startDate, $endDate]);
+        return $stmt->fetchAll();
+    }
+
+    /** Thống kê lượt sử dụng Bàn & Phòng trong kỳ lọc */
+    private function fetchTableStatsInPeriod(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT bp.id, bp.ten, bp.loai, bp.suc_chua, bp.phu_phi,
+                   COUNT(DISTINCT CASE WHEN db.id IS NOT NULL AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN db.id END) AS all_time_orders,
+                   COUNT(DISTINCT CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN db.id END) AS period_orders
+            FROM ban_phong bp
+            LEFT JOIN (
+                SELECT datban_id, banphong_id FROM datban_banphong
+                UNION
+                SELECT id AS datban_id, banphong_id FROM dat_ban WHERE banphong_id IS NOT NULL
+            ) rel ON bp.id = rel.banphong_id
+            LEFT JOIN dat_ban db ON rel.datban_id = db.id
+            GROUP BY bp.id, bp.ten, bp.loai, bp.suc_chua, bp.phu_phi
+            ORDER BY period_orders DESC, all_time_orders DESC, bp.id ASC
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate]);
+        return $stmt->fetchAll();
+    }
+
+    /** Thống kê theo Loại Dịp trong kỳ lọc */
+    private function fetchOccasionStatsInPeriod(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT ld.id, ld.ten,
+                   COUNT(CASE WHEN db.id IS NOT NULL AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 END) AS all_time_orders,
+                   COUNT(CASE WHEN db.ngay_dat BETWEEN ? AND ? AND db.trang_thai NOT IN ('da_huy', 'huy', 'tu_choi') THEN 1 END) AS period_orders
+            FROM loai_dip ld
+            LEFT JOIN dat_ban db ON ld.id = db.loaidip_id
+            GROUP BY ld.id, ld.ten
+            ORDER BY period_orders DESC, all_time_orders DESC, ld.id ASC
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate]);
+        return $stmt->fetchAll();
+    }
+
+    /** Danh sách đơn đặt bàn trong khoảng [startDate, endDate] */
+    private function fetchBookingsInPeriod(string $startDate, string $endDate): array
+    {
+        $sql = "
+            SELECT db.*,
+                   nd.ho_ten AS khach_hang, nd.so_dien_thoai,
+                   COALESCE((SELECT GROUP_CONCAT(bp_sub.ten SEPARATOR ' + ')
+                             FROM datban_banphong dbp
+                             JOIN ban_phong bp_sub ON dbp.banphong_id = bp_sub.id
+                             WHERE dbp.datban_id = db.id), bp.ten) AS ten_ban,
+                   ld.ten AS ten_dip,
+                   st.ten AS ten_set
+            FROM dat_ban db
+            JOIN nguoidung nd ON db.nguoidung_id = nd.id
+            LEFT JOIN ban_phong bp ON db.banphong_id = bp.id
+            LEFT JOIN loai_dip ld ON db.loaidip_id = ld.id
+            LEFT JOIN set_tiec st ON db.set_id = st.id
+            WHERE db.ngay_dat BETWEEN ? AND ?
+            ORDER BY db.ngay_dat DESC, db.id DESC
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$startDate, $endDate]);
+        return $stmt->fetchAll();
+    }
+
     /* ═══════════════════════════════════════════
        QUẢN LÝ SET TIỆC
     ═══════════════════════════════════════════ */

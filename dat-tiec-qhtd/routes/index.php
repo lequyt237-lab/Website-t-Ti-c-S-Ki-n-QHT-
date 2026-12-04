@@ -33,6 +33,7 @@ match ($action) {
 
     // Quản trị viên (Admin)
     'admin'                   => (new AdminController)->index(),
+    'admin-thong-ke'          => (new AdminController)->statistics(),
     'admin-dat-ban'           => (new AdminController)->bookings(),
     'admin-dat-ban-chi-tiet'  => (new AdminController)->bookingDetail(),
     'admin-dat-ban-cap-nhat'  => (new AdminController)->updateBookingStatus(),
