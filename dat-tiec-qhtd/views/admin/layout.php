@@ -309,6 +309,12 @@
                 </a>
             </li>
             <li class="menu-item">
+                <a href="<?= BASE_URL ?>?action=admin-so-do" class="menu-link <?= ($activeMenu ?? '') === 'so-do' ? 'active' : '' ?>">
+                    <i class="bi bi-grid-3x3-gap-fill"></i>
+                    <span>Sơ Đồ Bàn &amp; Phòng</span>
+                </a>
+            </li>
+            <li class="menu-item">
                 <a href="<?= BASE_URL ?>?action=admin-ban-phong" class="menu-link <?= ($activeMenu ?? '') === 'ban-phong' ? 'active' : '' ?>">
                     <i class="bi bi-door-open-fill"></i>
                     <span>Bàn &amp; Phòng</span>
@@ -342,12 +348,6 @@
             </li>
 
             <li class="menu-header">Hệ Thống</li>
-            <li class="menu-item">
-                <a href="<?= BASE_URL ?>?action=admin" class="menu-link">
-                    <i class="bi bi-people-fill"></i>
-                    <span>Quản Lý Người Dùng</span>
-                </a>
-            </li>
             <li class="menu-item">
                 <a href="<?= BASE_URL ?>?action=admin" class="menu-link">
                     <i class="bi bi-bar-chart-line-fill"></i>

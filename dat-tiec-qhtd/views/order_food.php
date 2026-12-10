@@ -14,7 +14,7 @@
 $bookingIdPad = str_pad($booking['id'], 4, '0', STR_PAD_LEFT);
 $vipPhuPhi = 0;
 if (!empty($booking['banphong_id']) && ($booking['loai_ban'] ?? '') === 'phong_rieng') {
-    $vipPhuPhi = (float)($booking['phu_phi'] ?? 0);
+    $vipPhuPhi = (float)($booking['phu_phi'] ?? 0); 
 }
 ?>
 
@@ -30,7 +30,7 @@ if (!empty($booking['banphong_id']) && ($booking['loai_ban'] ?? '') === 'phong_r
         position: absolute; inset: 0;
         background: radial-gradient(ellipse 60% 60% at 50% 50%, rgba(196,96,60,0.18) 0%, transparent 70%);
         pointer-events: none;
-    }
+    }   
     .booking-summary-strip {
         background: #fff;
         border: 1px solid var(--stone);

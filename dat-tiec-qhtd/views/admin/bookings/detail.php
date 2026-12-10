@@ -256,7 +256,7 @@
                     <?php endif; ?>
                 </div>
 
-                <a href="<?= BASE_URL ?>?action=dat-mon&booking_id=<?= $booking['id'] ?>" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-sm" style="border-radius: 6px; font-size: 0.8rem;">
+                <a href="<?= BASE_URL ?>?action=admin-dat-ban-them-mon&id=<?= $booking['id'] ?>" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-sm" style="border-radius: 6px; font-size: 0.8rem;">
                     <i class="bi bi-pencil-square"></i> Thêm / Sửa món cho khách
                 </a>
             </div>
@@ -406,7 +406,7 @@
                                 <i class="bi bi-dash-circle me-1 text-secondary"></i>
                                 <span>Khách <strong>không gọi thêm món ngoài</strong> set tiệc.</span>
                             </div>
-                            <a href="<?= BASE_URL ?>?action=dat-mon&booking_id=<?= $booking['id'] ?>" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.75rem;">
+                            <a href="<?= BASE_URL ?>?action=admin-dat-ban-them-mon&id=<?= $booking['id'] ?>" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.75rem;">
                                 <i class="bi bi-plus-lg me-1"></i>Thêm món lẻ nếu khách yêu cầu
                             </a>
                         </div>
@@ -578,7 +578,8 @@
                 </h5>
             </div>
             <div class="card-body px-4 pt-2 pb-4">
-                <form method="POST" action="<?= BASE_URL ?>?action=admin-dat-ban-cap-nhat">
+                <?php $isTableLocked = in_array($booking['trang_thai'], ['hoan_thanh', 'da_huy', 'tu_choi']); ?>
+                <form method="POST" action="<?= BASE_URL ?>?action=admin-dat-ban-cap-nhat" id="adminBookingUpdateForm">
                     <input type="hidden" name="id" value="<?= $booking['id'] ?>">
                     <input type="hidden" name="redirect" value="detail">
 
@@ -586,10 +587,23 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-muted text-uppercase d-flex justify-content-between align-items-center mb-2">
                             <span><i class="bi bi-door-open-fill me-1 text-primary"></i>Xếp Bàn / Ghép Bàn</span>
-                            <?php if (!empty($booking['yeu_cau_phong_rieng'])): ?>
-                                <span class="badge bg-warning text-dark"><i class="bi bi-star-fill me-1"></i>Khách yêu cầu VIP</span>
-                            <?php endif; ?>
+                            <div class="d-flex gap-1">
+                                <?php if ($isTableLocked): ?>
+                                    <span class="badge bg-secondary"><i class="bi bi-lock-fill me-1"></i>Đã khóa xếp bàn</span>
+                                <?php endif; ?>
+                                <?php if (!empty($booking['yeu_cau_phong_rieng'])): ?>
+                                    <span class="badge bg-warning text-dark"><i class="bi bi-star-fill me-1"></i>Khách yêu cầu VIP</span>
+                                <?php endif; ?>
+                            </div>
                         </label>
+
+                        <?php if ($isTableLocked): ?>
+                            <div class="alert alert-secondary py-2 px-3 small mb-2">
+                                <i class="bi bi-lock-fill me-1"></i>Đơn đã ở trạng thái kết thúc (<strong><?= $booking['trang_thai'] === 'hoan_thanh' ? 'Hoàn thành' : 'Đã hủy / Từ chối' ?></strong>), không thể thay đổi bàn đã xếp.
+                            </div>
+                        <?php endif; ?>
+
+                        <div style="<?= $isTableLocked ? 'pointer-events: none; opacity: 0.72;' : '' ?>">
 
                         <!-- Chọn chế độ: Ghép bàn sảnh hoặc Chọn phòng VIP -->
                         <?php
@@ -682,6 +696,7 @@
                         <div class="form-text small text-muted mt-2">
                             <i class="bi bi-info-circle me-1"></i>
                             Tích chọn <strong>nhiều bàn sảnh cùng lúc</strong> để ghép bàn đáp ứng đoàn đông khách.
+                        </div>
                         </div>
                     </div>
 
@@ -800,5 +815,31 @@ function recalculateCombinedTables() {
 
 document.addEventListener('DOMContentLoaded', function() {
     recalculateCombinedTables();
+
+    const isTableLocked = <?= $isTableLocked ? 'true' : 'false' ?>;
+    if (isTableLocked) {
+        document.querySelectorAll('#modeSanh, #modeVip, .ban-sanh-checkbox, #banphongVipSelect').forEach(el => {
+            el.disabled = true;
+        });
+    }
+
+    const updateForm = document.getElementById('adminBookingUpdateForm');
+    if (updateForm && !isTableLocked) {
+        updateForm.addEventListener('submit', function(e) {
+            const mode = document.getElementById('banOptionInput')?.value;
+            const requiredGuests = <?= (int)($booking['so_nguoi'] ?? 0) ?>;
+            if (mode === 'ghep_ban') {
+                const checked = document.querySelectorAll('.ban-sanh-checkbox:checked');
+                if (checked.length > 0) {
+                    let cap = 0;
+                    checked.forEach(cb => cap += parseInt(cb.dataset.capacity || 0, 10));
+                    if (cap < requiredGuests) {
+                        e.preventDefault();
+                        alert('Không thể xếp bàn thiếu chỗ! Tổng sức chứa đã chọn là ' + cap + ' người, nhưng đơn yêu cầu ' + requiredGuests + ' khách. Vui lòng ghép thêm bàn.');
+                    }
+                }
+            }
+        });
+    }
 });
 </script>
