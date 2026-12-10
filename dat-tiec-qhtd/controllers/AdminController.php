@@ -871,6 +871,35 @@ class AdminController extends BaseModel
             }
         }
 
+        // Nếu đơn đã hoàn thành / hủy / từ chối thì khóa không cho phép thay đổi bàn/phòng đã xếp
+        $isLockedStatus = in_array($booking['trang_thai'], ['hoan_thanh', 'da_huy', 'tu_choi']);
+        if ($isLockedStatus) {
+            $hasSubmittedTables = false;
+            $selectedTableIds = [];
+            try {
+                $stmtOldAssigned = $this->pdo->prepare("SELECT banphong_id FROM datban_banphong WHERE datban_id = :id");
+                $stmtOldAssigned->execute([':id' => $id]);
+                $selectedTableIds = $stmtOldAssigned->fetchAll(PDO::FETCH_COLUMN);
+            } catch (Exception $e) {}
+            if (empty($selectedTableIds) && !empty($booking['banphong_id'])) {
+                $selectedTableIds = [(int)$booking['banphong_id']];
+            }
+        }
+
+        // Chặn xếp bàn nếu tổng sức chứa nhỏ hơn số khách của đơn
+        if (!$isLockedStatus && !empty($selectedTableIds) && ($hasSubmittedTables || $newStatus === 'da_duyet')) {
+            $inCapPlaceholders = implode(',', array_fill(0, count($selectedTableIds), '?'));
+            $stmtCap = $this->pdo->prepare("SELECT COALESCE(SUM(suc_chua), 0) FROM ban_phong WHERE id IN ($inCapPlaceholders)");
+            $stmtCap->execute($selectedTableIds);
+            $totalCapacity = (int)$stmtCap->fetchColumn();
+            $soNguoi = (int)$booking['so_nguoi'];
+            if ($totalCapacity < $soNguoi) {
+                $_SESSION['error'] = "Không thể xếp bàn thiếu chỗ! Tổng sức chứa đã chọn là {$totalCapacity} người, nhưng đơn yêu cầu {$soNguoi} khách. Vui lòng ghép thêm bàn hoặc chọn phòng lớn hơn.";
+                header("Location: " . BASE_URL . "?action=admin-dat-ban-chi-tiet&id=$id");
+                exit;
+            }
+        }
+
         // Nếu chuyển sang "Đã duyệt" -> BẮT BUỘC phải xếp bàn cho khách!
         if ($newStatus === 'da_duyet') {
             if (empty($selectedTableIds)) {
@@ -1204,6 +1233,105 @@ class AdminController extends BaseModel
         exit;
     }
 
+    /**
+     * Trang riêng trong Admin để thêm / chỉnh sửa món ăn cho đơn đặt bàn của khách
+     */
+    public function bookingOrderFood()
+    {
+        $bookingId = (int)($_GET['id'] ?? 0);
+        if ($bookingId <= 0) {
+            $_SESSION['error'] = 'Mã đơn đặt bàn không hợp lệ.';
+            header('Location: ' . BASE_URL . '?action=admin-dat-ban');
+            exit;
+        }
+
+        $bookingModel = new BookingModel();
+        $booking = $bookingModel->getBookingDetail($bookingId);
+        if (!$booking) {
+            $_SESSION['error'] = "Không tìm thấy đơn đặt bàn #$bookingId.";
+            header('Location: ' . BASE_URL . '?action=admin-dat-ban');
+            exit;
+        }
+
+        if (in_array($booking['trang_thai'], ['da_huy', 'tu_choi'])) {
+            $_SESSION['error'] = 'Đơn đặt bàn đã hủy hoặc từ chối, không thể thêm món.';
+            header("Location: " . BASE_URL . "?action=admin-dat-ban-chi-tiet&id=$bookingId");
+            exit;
+        }
+
+        $currentDishes = $bookingModel->getOrderDishes($bookingId);
+        $currentDishesMap = [];
+        foreach ($currentDishes as $cd) {
+            $currentDishesMap[(int)$cd['mon_id']] = [
+                'so_luong' => (int)$cd['so_luong'],
+                'don_gia'  => (float)$cd['don_gia'],
+                'ten_mon'  => $cd['ten_mon'],
+            ];
+        }
+
+        $menuModel  = new MenuModel();
+        $dishes     = $menuModel->getAllDishes();
+        $categories = $menuModel->getCategories();
+
+        $setTiecModel = new SetTiecModel();
+        $sets         = $setTiecModel->getAll();
+
+        $title      = 'Thêm Món Cho Đơn #DB' . str_pad($bookingId, 4, '0', STR_PAD_LEFT) . ' - QHT Banquet';
+        $activeMenu = 'dat-ban';
+        $adminView  = 'bookings/order_food';
+        require_once PATH_VIEW . 'admin/layout.php';
+    }
+
+    /**
+     * Lưu món ăn Admin thêm cho bàn khách và quay lại trang chi tiết đơn Admin
+     */
+    public function saveBookingOrderFood()
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header('Location: ' . BASE_URL . '?action=admin-dat-ban');
+            exit;
+        }
+
+        $bookingId = (int)($_POST['booking_id'] ?? 0);
+        if ($bookingId <= 0) {
+            $_SESSION['error'] = 'Mã đơn đặt bàn không hợp lệ.';
+            header('Location: ' . BASE_URL . '?action=admin-dat-ban');
+            exit;
+        }
+
+        $bookingModel = new BookingModel();
+        $booking = $bookingModel->getBookingDetail($bookingId);
+        if (!$booking || in_array($booking['trang_thai'], ['da_huy', 'tu_choi'])) {
+            $_SESSION['error'] = 'Đơn đặt bàn không hợp lệ hoặc đã bị hủy/từ chối.';
+            header("Location: " . BASE_URL . "?action=admin-dat-ban-chi-tiet&id=$bookingId");
+            exit;
+        }
+
+        $setId     = !empty($_POST['set_id']) ? (int)$_POST['set_id'] : null;
+        $rawDishes = $_POST['dishes'] ?? [];
+        $dishes    = [];
+        if (is_array($rawDishes)) {
+            foreach ($rawDishes as $monId => $qty) {
+                $qty = (int)$qty;
+                if ($qty > 0) {
+                    $dishes[(int)$monId] = $qty;
+                }
+            }
+        }
+
+        $ghiChu = trim($_POST['ghi_chu'] ?? '');
+        $res = $bookingModel->saveBookingDishes($bookingId, $dishes, $setId, $ghiChu);
+
+        if ($res) {
+            $_SESSION['success'] = "Đã cập nhật thực đơn (" . count($dishes) . " món lẻ) cho đơn #DB" . str_pad($bookingId, 4, '0', STR_PAD_LEFT) . "!";
+        } else {
+            $_SESSION['error'] = 'Không thể lưu danh sách món ăn. Vui lòng thử lại.';
+        }
+
+        header("Location: " . BASE_URL . "?action=admin-dat-ban-chi-tiet&id=$bookingId");
+        exit;
+    }
+
     /* ═══════════════════════════════════════════
      * QUẢN LÝ MÓN ĂN
      * ═══════════════════════════════════════════ */
@@ -1333,6 +1461,118 @@ class AdminController extends BaseModel
         $model->delete($id);
         $_SESSION['success'] = "Đã xóa món \"" . htmlspecialchars($mon['ten']) . "\" thành công!";
         header('Location: ' . BASE_URL . '?action=admin-mon-an'); exit;
+    }
+
+    /* ═══════════════════════════════════════════
+     * SƠ ĐỒ BÀN & PHÒNG TRỰC QUAN (NHÌN TỔNG QUÁT)
+     * ═══════════════════════════════════════════ */
+
+    public function soDo()
+    {
+        // Tự động bổ sung thêm dữ liệu bàn & phòng mẫu hợp lý nếu hệ thống hiện có ít hơn 10 bàn/phòng
+        $totalCount = (int)$this->pdo->query("SELECT COUNT(*) FROM ban_phong")->fetchColumn();
+        if ($totalCount < 10) {
+            $colInfo = $this->pdo->query("SHOW COLUMNS FROM ban_phong LIKE 'loai'")->fetch();
+            $colType = $colInfo['Type'] ?? '';
+            $loaiBan = str_contains($colType, "'ban_thuong'") ? 'ban_thuong' : 'ban';
+            $loaiVip = str_contains($colType, "'phong_vip'") ? 'phong_vip' : 'phong_rieng';
+
+            $sampleRooms = [
+                ['Bàn A3', $loaiBan, 6, 0, 'Bàn gia đình cạnh cửa kính sảnh chính, ánh sáng tự nhiên.'],
+                ['Bàn A4', $loaiBan, 6, 0, 'Bàn gia đình góc yên tĩnh, phù hợp nhóm nhỏ.'],
+                ['Bàn B2', $loaiBan, 10, 0, 'Bàn lớn khu B trung tâm sảnh tiệc, gần sân khấu.'],
+                ['Bàn B3', $loaiBan, 12, 0, 'Bàn đại gia đình khu B, không gian rộng rãi.'],
+                ['Bàn Sân Vườn 1', $loaiBan, 8, 100000, 'Khu vườn ngoài trời thoáng đãng, đèn trang trí ấm áp.'],
+                ['Bàn Sân Vườn 2', $loaiBan, 8, 100000, 'Khu vườn cạnh tiểu cảnh hồ cá, thích hợp tiệc tối.'],
+                ['Phòng VIP Hoàng Gia', $loaiVip, 20, 700000, 'Phòng đại tiệc tầng 2 có màn chiếu, âm thanh & phục vụ riêng.'],
+                ['Phòng VIP Ngọc Bích', $loaiVip, 24, 800000, 'Phòng tiệc phong cách cung đình cho công ty & gia tộc.'],
+                ['Phòng VIP Kim Cương', $loaiVip, 30, 1000000, 'Phòng hội nghị & đại tiệc sang trọng nhất tầng 2.'],
+            ];
+            $stmtCheck = $this->pdo->prepare("SELECT COUNT(*) FROM ban_phong WHERE ten = :ten");
+            $stmtIns   = $this->pdo->prepare("INSERT INTO ban_phong (ten, loai, suc_chua, phu_phi, mo_ta) VALUES (:ten, :loai, :suc_chua, :phu_phi, :mo_ta)");
+            foreach ($sampleRooms as $rm) {
+                $stmtCheck->execute([':ten' => $rm[0]]);
+                if ((int)$stmtCheck->fetchColumn() === 0) {
+                    $stmtIns->execute([
+                        ':ten'      => $rm[0],
+                        ':loai'     => $rm[1],
+                        ':suc_chua' => $rm[2],
+                        ':phu_phi'  => $rm[3],
+                        ':mo_ta'    => $rm[4],
+                    ]);
+                }
+            }
+        }
+
+        $selectedDate = trim($_GET['ngay'] ?? date('Y-m-d'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)) {
+            $selectedDate = date('Y-m-d');
+        }
+        $selectedCa = trim($_GET['ca'] ?? 'all'); // 'all' | 'trua' | 'toi'
+        if (!in_array($selectedCa, ['all', 'trua', 'toi'])) {
+            $selectedCa = 'all';
+        }
+
+        $banPhongList = $this->pdo->query("SELECT * FROM ban_phong ORDER BY loai ASC, suc_chua ASC, id ASC")->fetchAll();
+
+        $caCondition = $selectedCa !== 'all' ? " AND db.ca = :ca " : "";
+        $params = [':ngay' => $selectedDate];
+        if ($selectedCa !== 'all') {
+            $params[':ca'] = $selectedCa;
+        }
+
+        $sqlActive = "
+            SELECT db.id AS booking_id, dbp.banphong_id, db.ngay_dat, db.ca,
+                   db.so_nguoi, db.trang_thai, db.trang_thai_thanh_toan, nd.ho_ten, nd.so_dien_thoai
+            FROM dat_ban db
+            JOIN datban_banphong dbp ON db.id = dbp.datban_id
+            JOIN nguoidung nd ON db.nguoidung_id = nd.id
+            WHERE db.trang_thai IN ('da_duyet','cho_duyet','yeu_cau_huy')
+              AND db.ngay_dat = :ngay
+              $caCondition
+            UNION
+            SELECT db.id AS booking_id, db.banphong_id, db.ngay_dat, db.ca,
+                   db.so_nguoi, db.trang_thai, db.trang_thai_thanh_toan, nd.ho_ten, nd.so_dien_thoai
+            FROM dat_ban db
+            JOIN nguoidung nd ON db.nguoidung_id = nd.id
+            WHERE db.trang_thai IN ('da_duyet','cho_duyet','yeu_cau_huy')
+              AND db.banphong_id IS NOT NULL
+              AND db.ngay_dat = :ngay
+              $caCondition
+            ORDER BY ca ASC, booking_id ASC
+        ";
+
+        $activeBookings = [];
+        try {
+            $stmt = $this->pdo->prepare($sqlActive);
+            $stmt->execute($params);
+            $activeBookings = $stmt->fetchAll();
+        } catch (Exception $e) {
+            $sqlFallback = "
+                SELECT db.id AS booking_id, db.banphong_id, db.ngay_dat, db.ca,
+                       db.so_nguoi, db.trang_thai, db.trang_thai_thanh_toan, nd.ho_ten, nd.so_dien_thoai
+                FROM dat_ban db
+                JOIN nguoidung nd ON db.nguoidung_id = nd.id
+                WHERE db.trang_thai IN ('da_duyet','cho_duyet','yeu_cau_huy')
+                  AND db.banphong_id IS NOT NULL
+                  AND db.ngay_dat = :ngay
+                  $caCondition
+                ORDER BY db.ca ASC, db.id ASC
+            ";
+            $stmt = $this->pdo->prepare($sqlFallback);
+            $stmt->execute($params);
+            $activeBookings = $stmt->fetchAll();
+        }
+
+        $bookingsByTable = [];
+        foreach ($activeBookings as $ab) {
+            $bookingsByTable[$ab['banphong_id']][] = $ab;
+        }
+
+        $title      = 'Sơ Đồ Bàn & Phòng - QHT Banquet';
+        $activeMenu = 'so-do';
+        $adminView  = 'so_do';
+        require_once PATH_VIEW . 'admin/layout.php';
     }
 
     /* ═══════════════════════════════════════════

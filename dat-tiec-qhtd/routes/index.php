@@ -37,7 +37,10 @@ match ($action) {
     'admin-dat-ban'           => (new AdminController)->bookings(),
     'admin-dat-ban-chi-tiet'  => (new AdminController)->bookingDetail(),
     'admin-dat-ban-cap-nhat'  => (new AdminController)->updateBookingStatus(),
+    'admin-dat-ban-them-mon'  => (new AdminController)->bookingOrderFood(),
+    'admin-dat-ban-luu-mon'   => (new AdminController)->saveBookingOrderFood(),
     // Quản lý Bàn & Phòng
+    'admin-so-do'             => (new AdminController)->soDo(),
     'admin-ban-phong'         => (new AdminController)->banPhong(),
     'admin-ban-phong-store'   => (new AdminController)->banPhongStore(),
     'admin-ban-phong-delete'  => (new AdminController)->banPhongDelete(),
